@@ -10,16 +10,11 @@ import {
   CheckSquare,
   Timer,
   Activity,
-  BookOpen,
   Settings,
   ChevronLeft,
   ChevronRight,
-  ShieldAlert,
-  Clock,
-  Terminal,
-  Bot,
+  MessageSquare,
 } from 'lucide-react';
-
 import type { LucideIcon } from 'lucide-react';
 import ApexLogo from '@/components/brand/ApexLogo';
 
@@ -27,23 +22,22 @@ interface NavItem {
   name: string;
   href: string;
   icon: LucideIcon;
-  badge?: string;
 }
 
 const navItems: NavItem[] = [
-  { name: 'Command Center', href: '/', icon: LayoutDashboard },
-  { name: 'Character Profile', href: '/character', icon: User, badge: 'S-RANK' },
-  { name: 'AI Coach Terminal', href: '/coach', icon: Bot, badge: 'AI' },
-  { name: 'Habit Trackers', href: '/habits', icon: CheckSquare },
-  { name: 'Deep Work Timer', href: '/focus', icon: Timer, badge: 'FOCUS' },
-  { name: 'Growth Heatmaps', href: '/analytics', icon: Activity },
-  { name: 'Growth Ledger', href: '/analytics', icon: BookOpen },
-  { name: 'System Settings', href: '/settings', icon: Settings },
+  { name: 'Home', href: '/', icon: LayoutDashboard },
+  { name: 'Jarvis', href: '/coach', icon: MessageSquare },
+  { name: 'Habits', href: '/habits', icon: CheckSquare },
+  { name: 'Focus', href: '/focus', icon: Timer },
+  { name: 'Analytics', href: '/analytics', icon: Activity },
+  { name: 'Profile', href: '/character', icon: User },
+  { name: 'Settings', href: '/settings', icon: Settings },
 ];
 
 export const Sidebar: React.FC = () => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [currentTime, setCurrentTime] = useState<string>('');
+  const [currentDate, setCurrentDate] = useState<string>('');
   const pathname = usePathname();
 
   useEffect(() => {
@@ -53,126 +47,90 @@ export const Sidebar: React.FC = () => {
 
     const updateTime = () => {
       const now = new Date();
-      const timeStr = now.toLocaleTimeString('en-US', {
-        hour12: false,
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-      });
-      setCurrentTime(timeStr);
+      setCurrentTime(
+        now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+      setCurrentDate(
+        now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })
+      );
     };
 
     updateTime();
-    const interval = setInterval(updateTime, 1000);
+    const interval = setInterval(updateTime, 15000);
     return () => clearInterval(interval);
   }, []);
 
   return (
     <motion.aside
       initial={false}
-      animate={{ width: isCollapsed ? '72px' : '280px' }}
-      transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
-      className="relative hidden md:flex flex-col h-screen bg-[#060608] border-r border-[#1E1E26] text-[#FFFFFF] z-30 select-none overflow-hidden shrink-0"
+      animate={{ width: isCollapsed ? '72px' : '240px' }}
+      transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+      className="relative hidden md:flex flex-col h-screen bg-[#0E1015] border-r border-white/[0.07] text-[#F3F4F6] z-30 select-none overflow-hidden shrink-0"
     >
-      {/* Sidebar Header / Brand Identity */}
-      <div className="flex flex-col border-b border-[#1E1E26] p-4 relative">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3 overflow-hidden">
-            {!isCollapsed ? (
-              <ApexLogo variant="compact" size="md" glow={true} />
-            ) : (
-              <ApexLogo variant="icon-only" size="sm" glow={true} />
-            )}
-          </div>
-
-          <button
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className="flex items-center justify-center w-7 h-7 rounded bg-[#000000] hover:bg-[#FFFFFF] text-[#8E8E93] hover:text-[#000000] transition-colors border border-[#1E1E26] shrink-0"
-            aria-label={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-          >
-            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          </button>
+      {/* Brand Header */}
+      <div className="flex items-center justify-between px-4 h-16 border-b border-white/[0.07]">
+        <div className="flex items-center gap-2.5 overflow-hidden">
+          {!isCollapsed ? (
+            <ApexLogo variant="compact" size="sm" glow={false} />
+          ) : (
+            <ApexLogo variant="icon-only" size="sm" glow={false} />
+          )}
         </div>
 
-        {/* System Telemetry & Rank Badge */}
-        <AnimatePresence>
-          {!isCollapsed && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
-              className="mt-3 pt-3 border-t border-[#1E1E26] flex flex-col gap-2"
-            >
-              <div className="flex items-center justify-between font-mono text-[10px]">
-                <span className="text-[#8E8E93] flex items-center gap-1.5 font-bold">
-                  <ShieldAlert className="w-3.5 h-3.5 text-[#FFFFFF]" /> SYSTEM
-                </span>
-                <span className="px-2 py-0.5 rounded bg-[#000000] text-[#FFFFFF] border border-[#383848] font-bold tracking-wider">
-                  v1.0 // S-RANK
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between font-mono text-[10px]">
-                <span className="text-[#8E8E93] flex items-center gap-1.5 font-bold">
-                  <Clock className="w-3.5 h-3.5 text-[#FFFFFF]" /> LOCAL TIME
-                </span>
-                <span className="text-[#FFFFFF] font-bold tracking-wider">
-                  {currentTime || '00:00:00'}
-                </span>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <button
+          onClick={() => setIsCollapsed(!isCollapsed)}
+          className="flex items-center justify-center w-7 h-7 rounded-lg text-[#7C828D] hover:text-[#F3F4F6] hover:bg-white/[0.06] transition-colors shrink-0 cursor-pointer"
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+        </button>
       </div>
 
-
-      {/* Navigation Links */}
-      <nav className="flex-1 py-4 px-3 space-y-1.5 overflow-y-auto font-sans">
+      {/* Navigation */}
+      <nav className="flex-1 py-4 px-2.5 space-y-1 overflow-y-auto font-sans">
         {navItems.map((item) => {
-          const isActive = pathname === item.href;
+          const isActive =
+            item.href === '/'
+              ? pathname === '/' || pathname === '/command-center'
+              : pathname === item.href;
           const Icon = item.icon;
 
           return (
             <Link
               key={item.name}
               href={item.href}
-              className={`relative flex items-center gap-3 px-3.5 py-2.5 min-h-[44px] rounded-xl text-xs transition-all duration-200 group ${
+              title={isCollapsed ? item.name : undefined}
+              className={`relative flex items-center gap-3 px-3 py-2.5 min-h-[40px] rounded-xl text-[13px] transition-colors duration-150 group ${
                 isActive
-                  ? 'bg-[#181A26] text-[#FFFFFF] border border-[#383C52] shadow-[0_0_12px_rgba(255,255,255,0.08)]'
-                  : 'text-[#94949E] hover:text-[#FFFFFF] hover:bg-[#12141F] border border-transparent'
+                  ? 'bg-white/[0.08] text-[#F3F4F6] font-medium'
+                  : 'text-[#8C929E] hover:text-[#E5E7EB] hover:bg-white/[0.04]'
               }`}
             >
               {isActive && (
                 <motion.div
                   layoutId="activeIndicator"
-                  className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-6 bg-[#FFFFFF] rounded-r-full shadow-[0_0_8px_#FFFFFF]"
-                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                  className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-5 bg-[#E5E7EB] rounded-r-full"
+                  transition={{ type: 'spring', stiffness: 380, damping: 32 }}
                 />
               )}
 
               <Icon
-                className={`w-4 h-4 shrink-0 transition-colors ${
-                  isActive ? 'text-[#FFFFFF]' : 'text-[#717180] group-hover:text-[#FFFFFF]'
+                className={`w-[17px] h-[17px] shrink-0 transition-colors ${
+                  isActive ? 'text-[#F3F4F6]' : 'text-[#6B7280] group-hover:text-[#D1D5DB]'
                 }`}
               />
 
               <AnimatePresence mode="wait">
                 {!isCollapsed && (
-                  <motion.div
-                    initial={{ opacity: 0, x: -5 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -5 }}
-                    transition={{ duration: 0.15 }}
-                    className="flex items-center justify-between w-full overflow-hidden"
+                  <motion.span
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.12 }}
+                    className="truncate"
                   >
-                    <span className="truncate tracking-wide font-medium text-xs">{item.name}</span>
-                    {item.badge && (
-                      <span className="ml-auto text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-[#08090E] text-[#E4E4E7] border border-[#232634] shrink-0">
-                        {item.badge}
-                      </span>
-                    )}
-                  </motion.div>
+                    {item.name}
+                  </motion.span>
                 )}
               </AnimatePresence>
             </Link>
@@ -180,18 +138,16 @@ export const Sidebar: React.FC = () => {
         })}
       </nav>
 
-      {/* Sidebar Footer */}
-      <div className="p-3 border-t border-[#1E1E26] bg-[#000000]">
+      {/* Quiet Footer Clock */}
+      <div className="px-4 py-3.5 border-t border-white/[0.06]">
         {!isCollapsed ? (
-          <div className="flex items-center gap-2.5">
-            <div className="w-2 h-2 rounded-full bg-[#FFFFFF] animate-pulse shadow-[0_0_8px_#FFFFFF]" />
-            <span className="font-mono text-[10px] text-[#8E8E93] tracking-wider uppercase">
-              NODE SYNC: ACTIVE
-            </span>
+          <div className="flex items-center justify-between text-[11px] text-[#7C828D]">
+            <span>{currentDate || '—'}</span>
+            <span className="font-mono tabular-nums text-[#9CA3AF]">{currentTime || '--:--'}</span>
           </div>
         ) : (
           <div className="flex justify-center">
-            <div className="w-2 h-2 rounded-full bg-[#FFFFFF] animate-pulse shadow-[0_0_8px_#FFFFFF]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400/70" title="Online" />
           </div>
         )}
       </div>

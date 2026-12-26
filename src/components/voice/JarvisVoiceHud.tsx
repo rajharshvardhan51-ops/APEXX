@@ -1,10 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mic, MicOff, Volume2, X, RefreshCw, Radio, Sparkles, Cpu, ShieldAlert } from 'lucide-react';
+import { Mic, MicOff, Volume2, X, Square, Send, RotateCcw } from 'lucide-react';
 import { VoiceJarvisState } from '@/hooks/useVoiceJarvis';
-import { useApexStore } from '@/store/useApexStore';
 
 interface JarvisVoiceHudProps {
   voiceJarvis: VoiceJarvisState;
@@ -14,173 +13,213 @@ export const JarvisVoiceHud: React.FC<JarvisVoiceHudProps> = ({ voiceJarvis }) =
   const {
     isListening,
     isSpeaking,
+    isThinking,
     isOverlayOpen,
     transcript,
     jarvisResponse,
+    statusMessage,
+    source,
     toggleListening,
     triggerVoiceBriefing,
+    stopSpeaking,
     closeOverlay,
+    handleUserQuery,
   } = voiceJarvis;
 
-  const { honorific, username } = useApexStore();
-  const titlePrefix = honorific && honorific !== 'NONE' ? honorific : 'SIR';
+  const [typedQuery, setTypedQuery] = useState('');
 
-  if (!isOverlayOpen) return null;
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!typedQuery.trim()) return;
+    handleUserQuery(typedQuery.trim());
+    setTypedQuery('');
+  };
+
+  const statusLabel = isSpeaking
+    ? 'Speaking'
+    : isThinking
+    ? 'Thinking'
+    : isListening
+    ? 'Listening'
+    : 'Ready';
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#000000]/85 backdrop-blur-md select-none font-mono">
+      {isOverlayOpen && (
         <motion.div
-          initial={{ opacity: 0, scale: 0.9, y: 20 }}
-          animate={{ opacity: 1, scale: 1, y: 0 }}
-          exit={{ opacity: 0, scale: 0.9, y: 20 }}
-          transition={{ duration: 0.25 }}
-          className="relative w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[#08080A] border border-[#383848] p-4 sm:p-6 shadow-[0_0_60px_rgba(255,255,255,0.15)] text-[#FFFFFF] space-y-4 sm:space-y-6"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md select-none"
+          onClick={closeOverlay}
         >
-          {/* Cyber Dot Grid Background */}
-          <div className="absolute inset-0 bg-cyber-grid opacity-25 pointer-events-none" />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: 12 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl bg-[#12141A] border border-white/[0.1] p-5 sm:p-6 shadow-2xl text-[#F3F4F6] space-y-5 font-sans"
+          >
+            {/* Header */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <span
+                  className={`w-2 h-2 rounded-full transition-colors ${
+                    isSpeaking
+                      ? 'bg-[#F3F4F6]'
+                      : isListening
+                      ? 'bg-emerald-400'
+                      : isThinking
+                      ? 'bg-amber-300'
+                      : 'bg-[#6B7280]'
+                  }`}
+                />
+                <span className="text-sm font-medium text-[#F3F4F6]">Jarvis</span>
+                <span className="text-xs text-[#7C828D]">{statusLabel}</span>
+              </div>
 
-          {/* Header Bar */}
-          <div className="relative z-10 flex items-center justify-between border-b border-[#1E1E26] pb-3">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-lg bg-[#000000] border border-[#383848] text-[#FFFFFF] shadow-glow-white">
-                <Cpu className="w-5 h-5 text-[#FFFFFF] animate-pulse" />
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5 text-[10px] text-[#8E8E93] uppercase font-bold tracking-widest">
-                  <span>[ J.A.R.V.I.S. VOICE INTERFACE ]</span>
-                  <span className="flex items-center gap-1 text-[#FFFFFF] bg-[#18181F] px-1.5 py-0.5 rounded border border-[#27272A]">
-                    <Radio className="w-2.5 h-2.5 text-[#FFFFFF] animate-ping" /> ONLINE
-                  </span>
-                </div>
-                <h2 className="text-lg font-extrabold text-[#FFFFFF] text-glow tracking-wider">
-                  AI SYSTEM PROTOCOL // {titlePrefix}
-                </h2>
-              </div>
+              <button
+                onClick={closeOverlay}
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#7C828D] hover:text-[#F3F4F6] hover:bg-white/[0.06] transition-colors cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
 
-            <button
-              onClick={closeOverlay}
-              className="p-2 rounded-lg bg-[#000000] border border-[#27272A] hover:border-[#FFFFFF] text-[#8E8E93] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+            {/* Calm breathing orb */}
+            <div className="flex flex-col items-center justify-center py-4">
+              <button
+                type="button"
+                onClick={isSpeaking ? stopSpeaking : toggleListening}
+                className="relative w-24 h-24 flex items-center justify-center rounded-full cursor-pointer focus:outline-none"
+                aria-label={isSpeaking ? 'Stop speaking' : isListening ? 'Stop listening' : 'Start listening'}
+              >
+                <motion.div
+                  animate={{
+                    scale: isSpeaking ? [1, 1.22, 1] : isListening ? [1, 1.14, 1] : 1,
+                    opacity: isSpeaking ? [0.22, 0.4, 0.22] : isListening ? [0.16, 0.3, 0.16] : 0.08,
+                  }}
+                  transition={{
+                    repeat: isSpeaking || isListening ? Infinity : 0,
+                    duration: isSpeaking ? 1.4 : 2.2,
+                    ease: 'easeInOut',
+                  }}
+                  className="absolute inset-0 rounded-full bg-[#E5E7EB]"
+                />
+                <div
+                  className={`relative w-16 h-16 rounded-full border flex items-center justify-center transition-colors ${
+                    isListening
+                      ? 'bg-[#F3F4F6] text-[#0B0C0F] border-[#F3F4F6]'
+                      : isSpeaking
+                      ? 'bg-[#1F2430] text-[#F3F4F6] border-white/25'
+                      : 'bg-[#171A22] text-[#D1D5DB] border-white/12 hover:border-white/25'
+                  }`}
+                >
+                  {isSpeaking ? (
+                    <Volume2 className="w-6 h-6" />
+                  ) : isListening ? (
+                    <Mic className="w-6 h-6" />
+                  ) : (
+                    <MicOff className="w-5 h-5" />
+                  )}
+                </div>
+              </button>
+              <p className="mt-3 text-[11px] text-[#7C828D]">
+                {isSpeaking
+                  ? 'Tap the orb to pause'
+                  : isListening
+                  ? 'Listening — speak naturally'
+                  : 'Tap to speak, or type below'}
+              </p>
+            </div>
 
-          {/* Holographic Arc Reactor Audio Visualizer Ring */}
-          <div className="relative z-10 flex flex-col items-center justify-center my-4 space-y-3">
-            <div className="relative w-28 h-28 flex items-center justify-center">
-              {/* Outer Pulsing Wave 1 */}
-              <motion.div
-                animate={{
-                  scale: isSpeaking ? [1, 1.35, 1] : isListening ? [1, 1.2, 1] : 1,
-                  opacity: isSpeaking ? [0.4, 0.9, 0.4] : 0.2,
-                }}
-                transition={{ repeat: Infinity, duration: isSpeaking ? 1.2 : 2.5, ease: 'easeInOut' }}
-                className="absolute inset-0 rounded-full border-2 border-[#FFFFFF]/40 shadow-[0_0_30px_rgba(255,255,255,0.3)]"
-              />
+            {/* Inline status notice (never uses alert()) */}
+            {statusMessage && (
+              <div className="px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/[0.08] text-xs text-[#D1D5DB]">
+                {statusMessage}
+              </div>
+            )}
 
-              {/* Outer Pulsing Wave 2 */}
-              <motion.div
-                animate={{
-                  scale: isSpeaking ? [1.1, 1.5, 1.1] : 1.05,
-                  opacity: isSpeaking ? [0.2, 0.6, 0.2] : 0.1,
-                }}
-                transition={{ repeat: Infinity, duration: 1.5, ease: 'easeInOut', delay: 0.2 }}
-                className="absolute inset-0 rounded-full border border-[#FFFFFF]/20"
-              />
+            {/* Transcript & Response */}
+            <div className="space-y-3">
+              {transcript && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-[#0E1015] border border-white/[0.06]">
+                  <p className="text-[11px] text-[#7C828D] mb-1">You</p>
+                  <p className="text-sm text-[#D1D5DB] leading-relaxed">{transcript}</p>
+                </div>
+              )}
 
-              {/* Inner Arc Core */}
-              <div className="w-20 h-20 rounded-full bg-[#000000] border-2 border-[#FFFFFF] flex items-center justify-center shadow-[0_0_25px_rgba(255,255,255,0.5)]">
-                {isSpeaking ? (
-                  <Volume2 className="w-9 h-9 text-[#FFFFFF] animate-pulse text-glow-lg" />
-                ) : isListening ? (
-                  <Mic className="w-9 h-9 text-[#FFFFFF] animate-bounce text-glow-lg" />
-                ) : (
-                  <Sparkles className="w-9 h-9 text-[#FFFFFF] text-glow-lg" />
+              <div className="px-4 py-3.5 rounded-xl bg-[#171A22] border border-white/[0.08] min-h-[76px] flex flex-col justify-center">
+                <p className="text-[14px] text-[#F3F4F6] leading-relaxed">
+                  {isThinking
+                    ? 'Just a second...'
+                    : jarvisResponse || 'Ask about your day, the weather, or what to tackle next.'}
+                </p>
+                {source === 'fallback' && !isThinking && jarvisResponse && (
+                  <p className="mt-2 text-[10px] text-[#6B7280]">
+                    Offline mode — add GEMINI_API_KEY for full conversation.
+                  </p>
                 )}
               </div>
             </div>
 
-            {/* Status Readout Pill */}
-            <div className="flex items-center gap-2 font-mono text-xs px-3 py-1 rounded-full bg-[#000000] border border-[#383848] shadow-sm">
-              <span className={`w-2 h-2 rounded-full ${isSpeaking ? 'bg-[#FFFFFF] animate-ping' : isListening ? 'bg-[#FFFFFF] animate-pulse' : 'bg-[#8E8E93]'}`} />
-              <span className="text-[#FFFFFF] font-bold text-glow-sm">
-                {isSpeaking ? 'J.A.R.V.I.S. TRANSMITTING AUDIO...' : isListening ? 'LISTENING FOR "HEY APEX"...' : 'IDLE PROTOCOL'}
-              </span>
-            </div>
-          </div>
-
-          {/* Live Transcript & J.A.R.V.I.S. Response Output */}
-          <div className="relative z-10 space-y-3">
-            {/* User Speech Transcript Box */}
-            {transcript && (
-              <div className="p-3 rounded-xl bg-[#000000] border border-[#1E1E26] font-mono text-xs text-[#8E8E93] space-y-1">
-                <span className="text-[10px] text-[#FFFFFF] font-bold uppercase tracking-wider flex items-center gap-1">
-                  <Mic className="w-3 h-3 text-[#FFFFFF]" /> [ USER SPEECH INPUT ]
-                </span>
-                <p className="text-[#FFFFFF] italic font-mono">&quot;{transcript}&quot;</p>
-              </div>
-            )}
-
-            {/* J.A.R.V.I.S. AI Briefing Output Box */}
-            <div className="p-4 rounded-xl bg-[#000000] border border-[#383848] shadow-[0_0_20px_rgba(255,255,255,0.05)] space-y-2">
-              <div className="flex items-center justify-between border-b border-[#1E1E26] pb-2 text-[10px] text-[#8E8E93] uppercase font-bold tracking-wider">
-                <span className="flex items-center gap-1 text-[#FFFFFF]">
-                  <Sparkles className="w-3 h-3 text-[#FFFFFF] animate-pulse" /> [ J.A.R.V.I.S. BRIEFING ]
-                </span>
-                <span>SYSTEM VOICE v2.4</span>
-              </div>
-              <p className="text-sm font-medium text-[#FFFFFF] text-glow leading-relaxed font-mono">
-                {jarvisResponse || 'All APEXX core systems active. Speak "Hey APEX" or tap below for your complete daily protocol update.'}
-              </p>
-            </div>
-          </div>
-
-          {/* Voice Command Hints Pill */}
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between text-[10px] text-[#8E8E93] bg-[#000000] p-2.5 rounded-lg border border-[#1E1E26] gap-1">
-            <span className="font-bold text-[#8E8E93]">TRY ASKING:</span>
-            <span className="text-[#FFFFFF] font-bold text-glow-sm">
-              &quot;How&apos;s the weather?&quot; | &quot;What time is it?&quot; | &quot;Today&apos;s date?&quot; | &quot;What&apos;s my level?&quot;
-            </span>
-          </div>
-
-          {/* Action Buttons Footer */}
-          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#1E1E26] font-mono text-xs">
-            {isSpeaking ? (
+            {/* Quick text input inside HUD */}
+            <form onSubmit={handleSubmit} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={typedQuery}
+                onChange={(e) => setTypedQuery(e.target.value)}
+                placeholder="Ask Jarvis anything..."
+                className="flex-1 bg-[#0E1015] border border-white/[0.08] focus:border-white/25 rounded-xl px-3.5 py-2.5 text-sm text-[#F3F4F6] placeholder-[#6B7280] focus:outline-none transition-colors"
+              />
               <button
-                onClick={() => {
-                  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                    window.speechSynthesis.cancel();
-                  }
-                }}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#000000] hover:bg-[#FF3B30] text-[#FFFFFF] border border-[#FF3B30] font-bold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
+                type="submit"
+                className="w-10 h-10 rounded-xl bg-[#F3F4F6] hover:bg-white text-[#0B0C0F] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                aria-label="Send"
               >
-                <X className="w-3.5 h-3.5 text-[#FFFFFF]" /> STOP SPEAKING (&quot;SHUT UP&quot;)
+                <Send className="w-4 h-4" />
               </button>
-            ) : (
-              <button
-                onClick={triggerVoiceBriefing}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-[#18181F] hover:bg-[#FFFFFF] text-[#FFFFFF] hover:text-[#000000] border border-[#383848] font-bold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm"
-              >
-                <RefreshCw className="w-3.5 h-3.5" /> BRIEFING (&quot;CONTINUE&quot;)
-              </button>
-            )}
+            </form>
 
-            <button
-              onClick={toggleListening}
-              className={`px-4 py-2.5 rounded-xl border font-bold uppercase flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                isListening
-                  ? 'bg-[#000000] border-[#FFFFFF] text-[#FFFFFF] shadow-glow-white'
-                  : 'bg-[#18181F] border-[#27272A] text-[#8E8E93] hover:text-[#FFFFFF]'
-              }`}
-            >
-              {isListening ? <Mic className="w-3.5 h-3.5 text-[#FFFFFF] animate-pulse" /> : <MicOff className="w-3.5 h-3.5" />}
-              {isListening ? 'MIC ACTIVE' : 'ENABLE MIC'}
-            </button>
-          </div>
+            {/* Footer Controls */}
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+              {isSpeaking ? (
+                <button
+                  type="button"
+                  onClick={stopSpeaking}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-[#F3F4F6] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Square className="w-3.5 h-3.5 fill-current" /> Stop speaking
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={triggerVoiceBriefing}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-[#E5E7EB] text-xs font-medium flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" /> Catch me up
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={toggleListening}
+                className={`px-4 py-2.5 rounded-xl text-xs font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                  isListening
+                    ? 'bg-[#F3F4F6] text-[#0B0C0F]'
+                    : 'bg-[#0E1015] border border-white/[0.1] text-[#D1D5DB] hover:text-[#F3F4F6]'
+                }`}
+              >
+                {isListening ? <Mic className="w-3.5 h-3.5" /> : <MicOff className="w-3.5 h-3.5" />}
+                {isListening ? 'Mic on' : 'Mic off'}
+              </button>
+            </div>
+          </motion.div>
         </motion.div>
-      </div>
+      )}
     </AnimatePresence>
   );
 };

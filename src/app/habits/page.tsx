@@ -38,7 +38,7 @@ const tabs: TabConfig[] = [
 
 export default function HabitsPage() {
   const [activeTab, setActiveTab] = useState<HabitTab>('GYM');
-  const [totalHabitXp, setTotalHabitXp] = useState(1480);
+  const [totalHabitXp, setTotalHabitXp] = useState(0);
 
   // Coding tasks state
   const [codingSprintLogged, setCodingSprintLogged] = useState<string[]>([]);
@@ -84,28 +84,23 @@ export default function HabitsPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-6 select-none font-sans">
-      {/* Header Banner */}
+      {/* Header */}
       <motion.div
-        initial={{ opacity: 0, y: 15 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 bg-[#0B0C12] border border-[#1C1E2A] rounded-2xl p-4 sm:p-6 shadow-[0_4px_25px_rgba(0,0,0,0.6)]"
+        transition={{ duration: 0.25 }}
+        className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"
       >
-        <div className="space-y-0.5 sm:space-y-1">
-          <div className="flex items-center gap-2 text-xs text-[#94949E] font-semibold tracking-wide">
-            <Activity className="w-4 h-4 text-[#FFFFFF]" /> Habit Telemetry & Progression
-          </div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-[#FFFFFF] font-sans">
-            Habit Trackers <span className="text-[#94949E] font-normal text-base sm:text-lg">.OS</span>
-          </h1>
+        <div>
+          <h1 className="text-2xl font-semibold text-[#F3F4F6] tracking-tight">Habits</h1>
+          <p className="text-sm text-[#7C828D] mt-0.5">
+            Track workouts, study, reading, and the small routines that compound.
+          </p>
         </div>
 
-        <div className="flex items-center gap-3 bg-[#06070B] px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-xl border border-[#232634] text-xs self-start sm:self-auto">
-          <Zap className="w-4 h-4 text-[#FFFFFF] fill-current" />
-          <div className="flex flex-col">
-            <span className="text-[10px] text-[#94949E] uppercase font-medium">Total Habit XP</span>
-            <span className="font-extrabold text-[#FFFFFF] font-mono">+{totalHabitXp.toLocaleString()} XP</span>
-          </div>
+        <div className="flex items-center gap-2 bg-[#12141A] px-3.5 py-2 rounded-xl border border-white/[0.08] text-xs self-start sm:self-auto tabular-nums">
+          <span className="text-[#7C828D]">Session XP</span>
+          <span className="font-semibold text-[#F3F4F6]">+{totalHabitXp.toLocaleString()}</span>
         </div>
       </motion.div>
 

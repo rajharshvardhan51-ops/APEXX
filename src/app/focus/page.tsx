@@ -5,19 +5,22 @@ import { motion } from 'framer-motion';
 import TimerDisplay, { FocusMode } from '@/components/focus/TimerDisplay';
 import DistractionMonitor from '@/components/focus/DistractionMonitor';
 import SoundscapesHUD from '@/components/focus/SoundscapesHUD';
-import { Timer, Zap, CheckCircle2 } from 'lucide-react';
+import { useApexStore } from '@/store/useApexStore';
+import { CheckCircle2 } from 'lucide-react';
 
 export default function FocusPage() {
-  const [focusMinsToday, setFocusMinsToday] = useState(135);
-  const [distractionCount, setDistractionCount] = useState(2);
-  const [completedSessionsCount, setCompletedSessionsCount] = useState(5);
+  const [focusMinsToday, setFocusMinsToday] = useState(0);
+  const [distractionCount, setDistractionCount] = useState(0);
+  const [completedSessionsCount, setCompletedSessionsCount] = useState(0);
   const [lastNotification, setLastNotification] = useState<string | null>(null);
 
   const handleSessionComplete = (mins: number, mode: FocusMode) => {
+    const earnedXp = mins * 10;
     setFocusMinsToday((prev) => prev + mins);
     setCompletedSessionsCount((prev) => prev + 1);
+    useApexStore.getState().addXp(earnedXp, 'MIND');
 
-    setLastNotification(`+${mins * 10} XP CLAIMED! COMPLETED ${mins}-MIN ${mode} SPRINT.`);
+    setLastNotification(`Nice work — finished ${mins} min of ${mode.toLowerCase()} (+${earnedXp} XP).`);
     setTimeout(() => setLastNotification(null), 3500);
   };
 
@@ -30,56 +33,47 @@ export default function FocusPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-8">
-      {/* Header Banner */}
+    <div className="max-w-7xl mx-auto space-y-6 pb-8 font-sans select-none">
+      {/* Header */}
       <motion.div
-        initial={{ opacity: 0, y: 15 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#0A0A0E] border border-[#1E1E26] rounded-xl p-5 shadow-[0_4px_20px_rgba(0,0,0,0.6)]"
+        transition={{ duration: 0.25 }}
+        className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"
       >
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 font-mono text-xs text-[#FFFFFF] font-bold tracking-widest uppercase">
-            <Timer className="w-4 h-4 text-[#FFFFFF]" /> DEEP WORK & PROCEDURES ENGINE
-          </div>
-          <h1 className="text-2xl font-extrabold text-[#FFFFFF] font-sans">
-            DEEP WORK TIMER <span className="text-[#8E8E93]">.OS</span>
-          </h1>
+        <div>
+          <h1 className="text-2xl font-semibold text-[#F3F4F6] tracking-tight">Focus</h1>
+          <p className="text-sm text-[#7C828D] mt-0.5">
+            One distraction-free block at a time.
+          </p>
         </div>
 
-        <div className="flex items-center gap-4 font-mono text-xs">
-          <div className="flex items-center gap-2 bg-[#050507] px-3.5 py-2 rounded-lg border border-[#1E1E26]">
-            <CheckCircle2 className="w-4 h-4 text-[#FFFFFF]" />
-            <div className="flex flex-col">
-              <span className="text-[10px] text-[#8E8E93] uppercase">COMPLETED SESSIONS</span>
-              <span className="font-extrabold text-[#FFFFFF]">{completedSessionsCount} SESSIONS</span>
-            </div>
-          </div>
+        <div className="flex items-center gap-2 text-xs text-[#9CA3AF] bg-[#12141A] px-3.5 py-2 rounded-xl border border-white/[0.08] self-start sm:self-auto tabular-nums">
+          <CheckCircle2 className="w-4 h-4 text-[#D1D5DB]" />
+          <span>
+            {completedSessionsCount} session{completedSessionsCount === 1 ? '' : 's'} today
+          </span>
         </div>
       </motion.div>
 
-      {/* Completion Toast Notification */}
+      {/* Completion Notice */}
       {lastNotification && (
         <motion.div
-          initial={{ opacity: 0, y: -10 }}
+          initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0 }}
-          className="p-3 rounded-lg bg-[#000000] border border-[#FFFFFF] text-[#FFFFFF] font-mono text-xs font-bold flex items-center justify-between shadow-[0_0_15px_rgba(255,255,255,0.3)]"
+          className="px-4 py-3 rounded-xl bg-[#12141A] border border-white/[0.15] text-[#F3F4F6] text-sm"
         >
-          <span className="flex items-center gap-2">
-            <Zap className="w-4 h-4 fill-current" /> {lastNotification}
-          </span>
+          {lastNotification}
         </motion.div>
       )}
 
-      {/* Main Grid: Left Center Timer Display & Right Telemetry Monitors */}
+      {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Center Timer Display (2 Cols) */}
         <div className="lg:col-span-2">
           <TimerDisplay onSessionComplete={handleSessionComplete} />
         </div>
 
-        {/* Right Widgets: Distraction Monitor & Soundscapes Selector */}
         <div className="space-y-6">
           <DistractionMonitor
             focusMinsToday={focusMinsToday}
@@ -87,7 +81,6 @@ export default function FocusPage() {
             onLogDistraction={handleLogDistraction}
             onForceComplete={handleForceComplete}
           />
-
           <SoundscapesHUD />
         </div>
       </div>

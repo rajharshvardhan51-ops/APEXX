@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import LifeMetricsGrid from '@/components/character/LifeMetricsGrid';
 import TitleRegistry from '@/components/character/TitleRegistry';
 import SkillTree from '@/components/character/SkillTree';
-import { User, Trophy, GitBranch, Zap, CheckCircle2 } from 'lucide-react';
+import { User, Trophy, GitBranch, CheckCircle2, Lock } from 'lucide-react';
 import { useApexStore } from '@/store/useApexStore';
 import PersonnelProfileCard from '@/components/character/PersonnelProfileCard';
 import { playTerminalClick } from '@/lib/audioEngine';
@@ -13,80 +13,97 @@ import { playTerminalClick } from '@/lib/audioEngine';
 type CharacterTab = 'SHEET' | 'SKILL_TREE' | 'ACHIEVEMENTS';
 
 export default function CharacterPage() {
-  const { equipTitle } = useApexStore();
+  const { equipTitle, level, streak, categoryXp, completedQuestIds } = useApexStore();
   const [activeTab, setActiveTab] = useState<CharacterTab>('SHEET');
 
+  const milestones = [
+    {
+      id: 'first-step',
+      title: 'First step',
+      description: 'Finish your very first task.',
+      unlocked: completedQuestIds.length >= 1,
+    },
+    {
+      id: 'deep-work',
+      title: 'Steady builder',
+      description: 'Earn 1,000 XP in work and projects.',
+      unlocked: (categoryXp?.DEV || 0) >= 1000,
+    },
+    {
+      id: 'week-streak',
+      title: 'One full week',
+      description: 'Keep your streak going for 7 days in a row.',
+      unlocked: streak >= 7,
+    },
+    {
+      id: 'month-streak',
+      title: 'Thirty days straight',
+      description: 'Hold a 30-day streak without missing a beat.',
+      unlocked: streak >= 30,
+    },
+    {
+      id: 'level-10',
+      title: 'Double digits',
+      description: 'Reach Level 10 through consistent effort.',
+      unlocked: level >= 10,
+    },
+    {
+      id: 'level-25',
+      title: 'Seasoned hand',
+      description: 'Reach Level 25 across your habits and goals.',
+      unlocked: level >= 25,
+    },
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 pb-6 font-mono select-none">
-      {/* OSHIMA HARDIMAN PERSONNEL ID CARD */}
+    <div className="max-w-7xl mx-auto space-y-5 sm:space-y-6 pb-8 font-sans select-none">
       <motion.div
-        initial={{ opacity: 0, y: 15 }}
+        initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
+        transition={{ duration: 0.25 }}
       >
         <PersonnelProfileCard />
       </motion.div>
 
-      {/* Tab Navigation Bar - Smooth Horizontal Scrolling on Mobile */}
-      <div className="flex items-center gap-2 border-b border-[#1E1E26] pb-2 overflow-x-auto no-scrollbar scroll-smooth -mx-2 px-2 sm:mx-0 sm:px-0">
-        <button
-          onClick={() => {
-            playTerminalClick();
-            setActiveTab('SHEET');
-          }}
-          className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] shrink-0 rounded-xl text-xs font-bold tracking-wider transition-all cursor-pointer active:scale-95 touch-manipulation ${
-            activeTab === 'SHEET'
-              ? 'bg-[#18181F] text-[#FFFFFF] border border-[#383848] shadow-[0_0_12px_rgba(255,255,255,0.1)]'
-              : 'bg-[#0A0A0E] text-[#8E8E93] border border-[#1E1E26] hover:text-[#FFFFFF]'
-          }`}
-        >
-          <User className="w-3.5 h-3.5 text-[#FFFFFF]" /> [CHARACTER SHEET]
-        </button>
-
-        <button
-          onClick={() => {
-            playTerminalClick();
-            setActiveTab('SKILL_TREE');
-          }}
-          className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] shrink-0 rounded-xl text-xs font-bold tracking-wider transition-all cursor-pointer active:scale-95 touch-manipulation ${
-            activeTab === 'SKILL_TREE'
-              ? 'bg-[#18181F] text-[#FFFFFF] border border-[#383848] shadow-[0_0_12px_rgba(255,255,255,0.1)]'
-              : 'bg-[#0A0A0E] text-[#8E8E93] border border-[#1E1E26] hover:text-[#FFFFFF]'
-          }`}
-        >
-          <GitBranch className="w-3.5 h-3.5 text-[#FFFFFF]" /> [RPG SKILL TREE]
-        </button>
-
-        <button
-          onClick={() => {
-            playTerminalClick();
-            setActiveTab('ACHIEVEMENTS');
-          }}
-          className={`flex items-center gap-2 px-4 py-2.5 min-h-[44px] shrink-0 rounded-xl text-xs font-bold tracking-wider transition-all cursor-pointer active:scale-95 touch-manipulation ${
-            activeTab === 'ACHIEVEMENTS'
-              ? 'bg-[#18181F] text-[#FFFFFF] border border-[#383848] shadow-[0_0_12px_rgba(255,255,255,0.1)]'
-              : 'bg-[#0A0A0E] text-[#8E8E93] border border-[#1E1E26] hover:text-[#FFFFFF]'
-          }`}
-        >
-          <Trophy className="w-3.5 h-3.5 text-[#FFFFFF]" /> [ACHIEVEMENTS]
-        </button>
+      {/* Tabs */}
+      <div className="flex items-center gap-1.5 border-b border-white/[0.07] pb-2.5 overflow-x-auto no-scrollbar">
+        {[
+          { id: 'SHEET' as CharacterTab, label: 'Overview', icon: User },
+          { id: 'SKILL_TREE' as CharacterTab, label: 'Skill tree', icon: GitBranch },
+          { id: 'ACHIEVEMENTS' as CharacterTab, label: 'Milestones', icon: Trophy },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => {
+                playTerminalClick();
+                setActiveTab(tab.id);
+              }}
+              className={`flex items-center gap-2 px-4 py-2 min-h-[40px] shrink-0 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                isActive
+                  ? 'bg-[#F3F4F6] text-[#0B0C0F]'
+                  : 'bg-[#12141A] text-[#9CA3AF] border border-white/[0.07] hover:text-[#F3F4F6]'
+              }`}
+            >
+              <Icon className="w-3.5 h-3.5" /> {tab.label}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Tab Panels */}
       <AnimatePresence mode="wait">
         {activeTab === 'SHEET' && (
           <motion.div
             key="SHEET"
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
             className="space-y-5 sm:space-y-6"
           >
-            {/* Life Metrics Grid */}
             <LifeMetricsGrid />
-
-            {/* Equipable Titles Registry */}
             <TitleRegistry onEquipTitle={equipTitle} />
           </motion.div>
         )}
@@ -94,10 +111,10 @@ export default function CharacterPage() {
         {activeTab === 'SKILL_TREE' && (
           <motion.div
             key="SKILL_TREE"
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
           >
             <SkillTree />
           </motion.div>
@@ -106,40 +123,40 @@ export default function CharacterPage() {
         {activeTab === 'ACHIEVEMENTS' && (
           <motion.div
             key="ACHIEVEMENTS"
-            initial={{ opacity: 0, y: 10 }}
+            initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.2 }}
-            className="bg-[#0A0A0E] border border-[#1E1E26] rounded-2xl p-4 sm:p-6 space-y-4 shadow-[0_4px_25px_rgba(0,0,0,0.8)]"
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+            className="bg-[#12141A] border border-white/[0.08] rounded-2xl p-5 sm:p-6 space-y-4"
           >
-            <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#FFFFFF] border-b border-[#1E1E26] pb-3 tracking-wider">
-              <Trophy className="w-4 h-4 text-[#FFFFFF]" /> ACHIEVEMENTS & TROPHY SHOWCASE
+            <div className="flex items-center justify-between border-b border-white/[0.07] pb-3">
+              <h2 className="text-sm font-medium text-[#F3F4F6]">Milestones</h2>
+              <span className="text-xs text-[#7C828D] tabular-nums">
+                {milestones.filter((m) => m.unlocked).length} of {milestones.length} earned
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
-              <div className="p-4 rounded-xl bg-[#050507] border border-[#383848] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-[#FFFFFF]">100-HR DEEP WORK</span>
-                  <CheckCircle2 className="w-4 h-4 text-[#FFFFFF]" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {milestones.map((m) => (
+                <div
+                  key={m.id}
+                  className={`p-4 rounded-xl border space-y-1.5 ${
+                    m.unlocked
+                      ? 'bg-[#171A22] border-white/[0.16]'
+                      : 'bg-[#0E1015] border-white/[0.06] opacity-65'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-sm text-[#F3F4F6]">{m.title}</span>
+                    {m.unlocked ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-[#6B7280]" />
+                    )}
+                  </div>
+                  <p className="text-xs text-[#7C828D] leading-relaxed">{m.description}</p>
                 </div>
-                <p className="text-[10px] text-[#8E8E93]">Logged over 100+ hours of focused programming sprints without distraction.</p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#050507] border border-[#383848] space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-[#FFFFFF]">30-DAY ZERO-DAY DEFENDER</span>
-                  <CheckCircle2 className="w-4 h-4 text-[#FFFFFF]" />
-                </div>
-                <p className="text-[10px] text-[#8E8E93]">Maintained active habit consistency without slipping for 30 straight days.</p>
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#050507] border border-[#1E1E26] opacity-50 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-xs text-[#8E8E93]">LEVEL 100 MONARCH</span>
-                  <Zap className="w-4 h-4 text-[#8E8E93]" />
-                </div>
-                <p className="text-[10px] text-[#8E8E93]">Reach total level 100 across all 9 life metrics.</p>
-              </div>
+              ))}
             </div>
           </motion.div>
         )}

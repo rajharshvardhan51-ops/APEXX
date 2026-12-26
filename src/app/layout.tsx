@@ -22,8 +22,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'APEXX // SYSTEM.OS',
-  description: 'Cyberpunk RPG Life OS & Macro Horizon Target Engine',
+  title: 'APEXX — Personal Life OS',
+  description: 'A quiet, sharp workspace for habits, deep work, and long-term goals.',
   manifest: '/manifest.json',
   appleWebApp: {
     capable: true,
@@ -39,7 +39,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#000000',
+  themeColor: '#0B0C0F',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -61,24 +61,13 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
         <meta name="mobile-web-app-capable" content="yes" />
       </head>
-      <body className="bg-[#000000] text-[#FFFFFF] flex h-screen overflow-hidden antialiased font-mono">
+      <body className="bg-[#0B0C0F] text-[#F3F4F6] flex h-screen overflow-hidden antialiased font-sans">
         <AuthProvider>
-          {/* Animated System Boot Splash Screen */}
           <SystemBoot />
-
-          {/* Service Worker Auto Registrar */}
           <PwaRegistrar />
-
-          {/* Floating XP Badge Micro-Interaction */}
           <XPFloatToast />
-
-          {/* Full-Screen Level-Up / Title Unlock Overlay */}
           <LevelUpOverlay />
-
-          {/* Day Rollover Lifecycle Engine Toast & Listener */}
           <DayRolloverToast />
-
-          {/* Main App Layout Shell with Mobile Bottom Nav & Drawer */}
           <AppShell>{children}</AppShell>
         </AuthProvider>
       </body>

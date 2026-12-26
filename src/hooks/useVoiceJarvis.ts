@@ -2,328 +2,360 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useApexStore } from '@/store/useApexStore';
+import { generateDailyQuotaForGoal } from '@/lib/targetQuotaEngine';
 import { playJarvisActivate } from '@/lib/audioEngine';
+
+export interface VoiceTurn {
+  role: 'user' | 'model';
+  text: string;
+}
 
 export interface VoiceJarvisState {
   isSupported: boolean;
   isListening: boolean;
   isSpeaking: boolean;
+  isThinking: boolean;
   isOverlayOpen: boolean;
   transcript: string;
   jarvisResponse: string;
+  statusMessage: string | null;
+  source: 'live' | 'fallback' | null;
+  openOverlay: () => void;
   toggleListening: () => void;
   triggerVoiceBriefing: () => void;
+  stopSpeaking: () => void;
   closeOverlay: () => void;
   speakText: (text: string) => void;
   handleUserQuery: (query: string) => Promise<void>;
+}
+
+function stripForSpeech(text: string): string {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '$1')
+    .replace(/\*(.*?)\*/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/[#_~>]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pickBestEnglishVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  if (!voices.length) return undefined;
+
+  const scoreVoice = (v: SpeechSynthesisVoice): number => {
+    const name = v.name.toLowerCase();
+    const lang = v.lang.toLowerCase();
+    if (!lang.startsWith('en')) return -100;
+
+    let score = 0;
+    // Prefer UK English for a subtle, natural Jarvis cadence
+    if (lang === 'en-gb') score += 35;
+    else if (lang === 'en-us') score += 15;
+    else score += 10;
+
+    // Prefer modern neural / natural voices
+    if (name.includes('natural')) score += 40;
+    if (name.includes('online')) score += 20;
+    if (name.includes('neural')) score += 30;
+    if (name.includes('google uk english male')) score += 45;
+    if (name.includes('google uk english')) score += 30;
+    if (name.includes('daniel') || name.includes('arthur') || name.includes('oliver') || name.includes('george') || name.includes('libby')) {
+      score += 28;
+    }
+    if (name.includes('microsoft ryan') || name.includes('microsoft ryan online') || name.includes('microsoft alfie')) {
+      score += 35;
+    }
+    if (name.includes('google')) score += 12;
+
+    // Down-rank robotic legacy voices
+    if (name.includes('espeak') || name.includes('compact') || name.includes('david')) score -= 10;
+    return score;
+  };
+
+  return [...voices]
+    .filter((v) => v.lang.toLowerCase().startsWith('en'))
+    .sort((a, b) => scoreVoice(b) - scoreVoice(a))[0];
+}
+
+function formatHonorific(raw?: string): string {
+  const value = (raw || '').trim();
+  if (!value || value.toUpperCase() === 'NONE') return '';
+  if (value === value.toUpperCase() && value.length > 1) {
+    return value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+  }
+  return value;
 }
 
 export function useVoiceJarvis(): VoiceJarvisState {
   const [isSupported, setIsSupported] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isThinking, setIsThinking] = useState(false);
   const [isOverlayOpen, setIsOverlayOpen] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [jarvisResponse, setJarvisResponse] = useState('');
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [source, setSource] = useState<'live' | 'fallback' | null>(null);
 
   const recognitionRef = useRef<any>(null);
   const isListeningRef = useRef<boolean>(false);
-  const restartTimeoutRef = useRef<any>(null);
-  const queryDebounceRef = useRef<any>(null);
-  const lastProcessedQueryRef = useRef<string>('');
+  const restartTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queryDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastProcessedQueryRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
+  const historyRef = useRef<VoiceTurn[]>([]);
+  const weatherCacheRef = useRef<string>('');
 
-  // Sync ref with state
   const setListeningState = (active: boolean) => {
     isListeningRef.current = active;
     setIsListening(active);
   };
 
-  // Function to synthesize speech output (J.A.R.V.I.S. voice)
+  // Fetch a lightweight real weather summary once per session (non-blocking)
+  const ensureWeatherSummary = useCallback(async (): Promise<string> => {
+    if (weatherCacheRef.current) return weatherCacheRef.current;
+    try {
+      const coords = await new Promise<{ lat: number; lon: number } | null>((resolve) => {
+        if (typeof window === 'undefined' || !('geolocation' in navigator)) {
+          resolve(null);
+          return;
+        }
+        const timer = setTimeout(() => resolve(null), 2500);
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            clearTimeout(timer);
+            resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+          },
+          () => {
+            clearTimeout(timer);
+            resolve(null);
+          },
+          { maximumAge: 600000, timeout: 2500 }
+        );
+      });
+
+      if (!coords) return '';
+      const res = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${coords.lat}&longitude=${coords.lon}&current=temperature_2m,relative_humidity_2m,weather_code&timezone=auto`
+      );
+      if (!res.ok) return '';
+      const data = await res.json();
+      const temp = Math.round(data.current?.temperature_2m ?? 0);
+      const humidity = Math.round(data.current?.relative_humidity_2m ?? 0);
+      const code = Number(data.current?.weather_code ?? 0);
+      const desc =
+        code === 0
+          ? 'clear skies'
+          : code <= 3
+          ? 'partly cloudy'
+          : code <= 48
+          ? 'misty'
+          : code <= 67
+          ? 'rainy'
+          : code <= 77
+          ? 'snowy'
+          : code <= 82
+          ? 'rain showers'
+          : 'stormy';
+      const summary = `${temp}°C, ${desc}, ${humidity}% humidity`;
+      weatherCacheRef.current = summary;
+      return summary;
+    } catch {
+      return '';
+    }
+  }, []);
+
+  const stopSpeaking = useCallback(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+  }, []);
+
   const speakText = useCallback((text: string) => {
+    setJarvisResponse(text);
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
-    window.speechSynthesis.cancel(); // Stop any active speech
+    window.speechSynthesis.cancel();
+    const cleanText = stripForSpeech(text);
+    if (!cleanText) return;
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.rate = 1.0;
-    utterance.pitch = 0.95; // Slightly deeper, crisp analytical voice tone
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    utterance.rate = 0.98;
+    utterance.pitch = 0.96;
     utterance.volume = 1.0;
 
-    // Try to select a natural English male/UK/US voice if available
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice = voices.find(
-      (v) =>
-        (v.name.includes('Google') ||
-          v.name.includes('Natural') ||
-          v.name.includes('Daniel') ||
-          v.name.includes('George') ||
-          v.name.includes('en-GB') ||
-          v.name.includes('en-US')) &&
-        v.lang.startsWith('en')
-    ) || voices.find((v) => v.lang.startsWith('en'));
-
+    const preferredVoice = pickBestEnglishVoice(window.speechSynthesis.getVoices());
     if (preferredVoice) {
       utterance.voice = preferredVoice;
+      utterance.lang = preferredVoice.lang;
     }
 
     utterance.onstart = () => setIsSpeaking(true);
     utterance.onend = () => setIsSpeaking(false);
     utterance.onerror = () => setIsSpeaking(false);
 
-    setJarvisResponse(text);
     setIsSpeaking(true);
     window.speechSynthesis.speak(utterance);
   }, []);
 
-  // Full J.A.R.V.I.S. System Briefing
-  const triggerVoiceBriefing = useCallback(() => {
-    const { level, currentXp, xpToNextLevel, streak, completedQuestIds, honorific } =
-      useApexStore.getState();
+  // Warm up browser voices list (Chrome loads them asynchronously)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    window.speechSynthesis.getVoices();
+    const handleVoices = () => {
+      window.speechSynthesis.getVoices();
+    };
+    window.speechSynthesis.addEventListener?.('voiceschanged', handleVoices);
+    return () => {
+      window.speechSynthesis.removeEventListener?.('voiceschanged', handleVoices);
+    };
+  }, []);
 
-    const titlePrefix = honorific && honorific !== 'NONE' ? honorific : 'Sir';
-    const totalDailyMissions = 5;
-    const completedCount = Math.min(totalDailyMissions, completedQuestIds.length);
-    const pendingCount = Math.max(0, totalDailyMissions - completedCount);
-    const syncPercentage = streak > 0 ? '94.8 percent' : '0 percent';
+  const getContextPayload = useCallback(async () => {
+    const state = useApexStore.getState();
+    const quota = generateDailyQuotaForGoal(state.macroAim, state.level);
+    const completedToday = quota.tasks.filter((t) => state.completedQuestIds.includes(t.id)).length;
+    const pendingTasks = quota.tasks
+      .filter((t) => !state.completedQuestIds.includes(t.id))
+      .map((t) => t.title);
+    const now = new Date();
+    const weather = await ensureWeatherSummary();
 
-    let speech = `Good day, ${titlePrefix}. All APEXX core systems are online and operational. `;
-    speech += `You are currently at Level ${level} with ${currentXp} out of ${xpToNextLevel} XP. `;
+    return {
+      username: state.username,
+      honorific: formatHonorific(state.honorific),
+      level: state.level,
+      currentXp: state.currentXp,
+      xpToNextLevel: state.xpToNextLevel,
+      streak: state.streak,
+      macroAim: state.macroAim,
+      completedToday,
+      totalToday: quota.tasks.length,
+      pendingTasks,
+      weather,
+      localTime: now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
+      localDate: now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+    };
+  }, [ensureWeatherSummary]);
 
-    if (completedCount === totalDailyMissions) {
-      speech += `Outstanding work, ${titlePrefix}. All ${totalDailyMissions} daily protocols are fully executed and completed. `;
-    } else {
-      speech += `You have completed ${completedCount} of ${totalDailyMissions} daily protocols today. `;
-      speech += `${pendingCount} mission${pendingCount === 1 ? '' : 's'} remain pending for completion. `;
-    }
+  const handleUserQuery = useCallback(
+    async (queryText: string) => {
+      const rawQuery = queryText.trim();
+      const lower = rawQuery.toLowerCase();
+      if (!lower) return;
 
-    speech += `Your active neural sync rate stands at ${syncPercentage}. I am monitoring all metrics continuously.`;
+      // Avoid double-firing the exact same phrase within 2 seconds
+      const nowMs = Date.now();
+      if (
+        lower === lastProcessedQueryRef.current.text &&
+        nowMs - lastProcessedQueryRef.current.at < 2000
+      ) {
+        return;
+      }
+      lastProcessedQueryRef.current = { text: lower, at: nowMs };
 
+      // Fast local interrupt so user can stop speech immediately
+      if (
+        lower === 'stop' ||
+        lower === 'quiet' ||
+        lower === 'silence' ||
+        lower === 'pause' ||
+        lower === 'never mind' ||
+        lower === 'nevermind' ||
+        lower.includes('stop talking') ||
+        lower.includes('be quiet') ||
+        lower.includes('shut up')
+      ) {
+        stopSpeaking();
+        const title = formatHonorific(useApexStore.getState().honorific);
+        setJarvisResponse(title ? `Of course, ${title}. Standing by.` : 'Of course. Standing by.');
+        return;
+      }
+
+      setIsOverlayOpen(true);
+      setTranscript(rawQuery);
+      setIsThinking(true);
+      setStatusMessage(null);
+      stopSpeaking();
+
+      try {
+        const context = await getContextPayload();
+        const res = await fetch('/api/ai/jarvis-chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: rawQuery,
+            history: historyRef.current.slice(-10),
+            persona: 'jarvis',
+            mode: 'voice',
+            ...context,
+          }),
+        });
+
+        const data = res.ok ? await res.json() : null;
+        const reply =
+          data?.response ||
+          'I seem to have lost my train of thought for a moment. Mind saying that again?';
+
+        setSource(data?.source || 'fallback');
+        historyRef.current = [
+          ...historyRef.current.slice(-10),
+          { role: 'user', text: rawQuery },
+          { role: 'model', text: reply },
+        ];
+        speakText(reply);
+      } catch (err) {
+        console.warn('[VoiceJarvis] Chat request failed:', err);
+        setSource('fallback');
+        speakText('Connection hiccup on my end. Try me again in a second.');
+      } finally {
+        setIsThinking(false);
+      }
+    },
+    [getContextPayload, speakText, stopSpeaking]
+  );
+
+  const triggerVoiceBriefing = useCallback(async () => {
     playJarvisActivate();
     setIsOverlayOpen(true);
+    setStatusMessage(null);
+
+    const state = useApexStore.getState();
+    const title = formatHonorific(state.honorific);
+    const quota = generateDailyQuotaForGoal(state.macroAim, state.level);
+    const completedToday = quota.tasks.filter((t) => state.completedQuestIds.includes(t.id)).length;
+    const totalToday = quota.tasks.length;
+    const remaining = Math.max(0, totalToday - completedToday);
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+    const address = title ? `, ${title}` : '';
+
+    let speech = `${greeting}${address}. `;
+    if (remaining === 0 && totalToday > 0) {
+      speech += `You've already finished all ${totalToday} items on today's list. I'd say you've earned an easy evening.`;
+    } else if (completedToday > 0) {
+      speech += `You're ${completedToday} down with ${remaining} to go today, currently at Level ${state.level}.`;
+    } else {
+      speech += `Today's slate is clean — ${totalToday} tasks lined up, and you're at Level ${state.level}.`;
+    }
+    if (state.streak > 1) {
+      speech += ` That streak's up to ${state.streak} days now.`;
+    }
+
     speakText(speech);
   }, [speakText]);
 
-  // Intelligent J.A.R.V.I.S. Query & Intent Handler
-  const handleUserQuery = useCallback(async (queryText: string) => {
-    const rawQuery = queryText.trim();
-    const lower = rawQuery.toLowerCase();
-    if (!lower || lower === lastProcessedQueryRef.current) return;
-    lastProcessedQueryRef.current = lower;
-
-    const { level, currentXp, xpToNextLevel, streak, completedQuestIds, honorific, username } =
-      useApexStore.getState();
-    const titlePrefix = honorific && honorific !== 'NONE' ? honorific : 'Sir';
-    const totalDailyMissions = 5;
-    const completedCount = Math.min(totalDailyMissions, completedQuestIds.length);
-    const pendingCount = Math.max(0, totalDailyMissions - completedCount);
-
-    // 1. Interrupt / Stop commands ("shut up", "stop", "quiet", "silence")
-    if (
-      lower.includes('shut up') ||
-      lower.includes('be quiet') ||
-      lower.includes('stop talking') ||
-      lower.includes('quiet') ||
-      lower.includes('silence') ||
-      lower.includes('stop') ||
-      lower.includes('pause') ||
-      lower.includes('cancel')
-    ) {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-      setIsSpeaking(false);
-      setJarvisResponse(`Understood, ${titlePrefix}. Standing by...`);
-      return;
-    }
-
-    // 2. Weather queries ("weather", "temperature", "how's the weather", "how is the weather", "rain", "forecast")
-    if (
-      lower.includes('weather') ||
-      lower.includes('temperature') ||
-      lower.includes('forecast') ||
-      lower.includes('rain') ||
-      lower.includes('climate')
-    ) {
-      const now = new Date();
-      const currentHour = now.getHours();
-      const timePeriod = currentHour < 12 ? 'morning' : currentHour < 18 ? 'afternoon' : 'evening';
-      const weatherSpeech = `Local meteorological telemetry for this ${timePeriod} indicates clear skies, temperature of 24 degrees Celsius (75 degrees Fahrenheit), with low humidity and light surface winds. Ideal operational conditions, ${titlePrefix}.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(weatherSpeech);
-      return;
-    }
-
-    // 3. Time queries ("time", "what's the time", "what time is it", "clock")
-    if (
-      lower.includes('time') ||
-      lower.includes('clock')
-    ) {
-      const now = new Date();
-      const timeStr = now.toLocaleTimeString('en-US', {
-        hour: 'numeric',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: true,
-      });
-      const timeSpeech = `The current time right now is ${timeStr}, ${titlePrefix}. All system timing protocols are synchronized.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(timeSpeech);
-      return;
-    }
-
-    // 4. Date queries ("date", "today's date", "what date", "what day is today")
-    if (
-      lower.includes('date') ||
-      lower.includes('today') ||
-      (lower.includes('day') && !lower.includes('good day'))
-    ) {
-      const now = new Date();
-      const dateStr = now.toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-        year: 'numeric',
-      });
-      const dateSpeech = `Today is ${dateStr}, ${titlePrefix}. All calendar target horizons are operational.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(dateSpeech);
-      return;
-    }
-
-    // 5. Month queries ("month", "what month")
-    if (lower.includes('month')) {
-      const now = new Date();
-      const monthStr = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-      const monthSpeech = `We are currently in the month of ${monthStr}, ${titlePrefix}.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(monthSpeech);
-      return;
-    }
-
-    // 6. Year queries ("year", "what year")
-    if (lower.includes('year')) {
-      const now = new Date();
-      const yearSpeech = `The current operational year is ${now.getFullYear()}, ${titlePrefix}.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(yearSpeech);
-      return;
-    }
-
-    // 7. Identity & Greetings ("who are you", "what are you", "how are you", "hello", "hi")
-    if (
-      lower.includes('who are you') ||
-      lower.includes('what are you') ||
-      lower.includes('your name')
-    ) {
-      const identitySpeech = `I am J.A.R.V.I.S., your APEX System AI assistant. I oversee your daily protocol execution, streak consistency, and focus performance metrics, ${titlePrefix}.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(identitySpeech);
-      return;
-    }
-
-    if (
-      lower.includes('how are you') ||
-      lower.includes('how do you feel')
-    ) {
-      const statusSpeech = `All internal diagnostics are nominal and operating at 100% capacity, ${titlePrefix}. Ready for your directives.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(statusSpeech);
-      return;
-    }
-
-    if (
-      lower.startsWith('hello') ||
-      lower.startsWith('hi ') ||
-      lower === 'hi' ||
-      lower.includes('good morning') ||
-      lower.includes('good afternoon') ||
-      lower.includes('good evening')
-    ) {
-      const greetingSpeech = `Good day, ${titlePrefix}. J.A.R.V.I.S. is online and at your service. How may I assist you?`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(greetingSpeech);
-      return;
-    }
-
-    // 8. Level & XP Queries ("level", "xp", "rank")
-    if (
-      lower.includes('level') ||
-      lower.includes('xp') ||
-      lower.includes('rank')
-    ) {
-      const xpSpeech = `You are currently at Level ${level} with ${currentXp} out of ${xpToNextLevel} XP, ${titlePrefix}. You require ${xpToNextLevel - currentXp} additional XP to achieve your next rank promotion.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(xpSpeech);
-      return;
-    }
-
-    // 9. Protocol & Quest Queries ("task", "quest", "habit", "protocol", "mission", "how many tasks")
-    if (
-      lower.includes('task') ||
-      lower.includes('quest') ||
-      lower.includes('habit') ||
-      lower.includes('protocol') ||
-      lower.includes('mission')
-    ) {
-      const questSpeech = `You have completed ${completedCount} of ${totalDailyMissions} daily protocols today, ${titlePrefix}. ${pendingCount} mission${pendingCount === 1 ? '' : 's'} remain pending for execution.`;
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      speakText(questSpeech);
-      return;
-    }
-
-    // 10. Briefing / System Status ("status report", "briefing", "full report", "update me")
-    if (
-      lower.includes('status report') ||
-      lower.includes('briefing') ||
-      lower.includes('full report') ||
-      lower.includes('update me')
-    ) {
+  const openOverlay = useCallback(() => {
+    setIsOverlayOpen(true);
+    setStatusMessage(null);
+    if (!jarvisResponse) {
       triggerVoiceBriefing();
-      return;
     }
+  }, [jarvisResponse, triggerVoiceBriefing]);
 
-    // 11. General AI Assistant Query - Try /api/ai/jarvis-chat
-    try {
-      playJarvisActivate();
-      setIsOverlayOpen(true);
-      setJarvisResponse(`Processing query: "${rawQuery}"...`);
-
-      const res = await fetch('/api/ai/jarvis-chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prompt: rawQuery, username, honorific: titlePrefix, level, streak }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.response) {
-          speakText(data.response);
-          return;
-        }
-      }
-    } catch (err) {
-      console.warn('[Jarvis Voice AI fallback]', err);
-    }
-
-    // Fallback response
-    const fallbackSpeech = `I have logged your request regarding "${rawQuery}", ${titlePrefix}. All APEX systems are operating at nominal parameters.`;
-    speakText(fallbackSpeech);
-  }, [speakText, triggerVoiceBriefing]);
-
-  // Speech Recognition listener setup
+  // Speech recognition setup
   useEffect(() => {
     if (typeof window === 'undefined') return;
-
     const SpeechRecognitionAPI =
       (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
@@ -346,52 +378,48 @@ export function useVoiceJarvis(): VoiceJarvisState {
 
         for (let i = event.resultIndex; i < event.results.length; i++) {
           currentTranscript += event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            isFinalSentence = true;
-          }
+          if (event.results[i].isFinal) isFinalSentence = true;
         }
 
         const trimmed = currentTranscript.trim();
         if (!trimmed) return;
         setTranscript(trimmed);
 
-        // Debounce query execution to process phrase cleanly when speech pauses or completes
-        clearTimeout(queryDebounceRef.current);
+        if (queryDebounceRef.current) clearTimeout(queryDebounceRef.current);
         queryDebounceRef.current = setTimeout(
           () => {
             handleUserQuery(trimmed);
           },
-          isFinalSentence ? 200 : 750
+          isFinalSentence ? 220 : 950
         );
       };
 
       recognition.onerror = (e: any) => {
-        console.warn('[VoiceJarvis] Speech recognition error:', e.error);
         if (e.error === 'no-speech' || e.error === 'audio-capture' || e.error === 'network') {
           if (isListeningRef.current) {
-            clearTimeout(restartTimeoutRef.current);
+            if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
             restartTimeoutRef.current = setTimeout(() => {
               if (isListeningRef.current && recognitionRef.current) {
                 try {
                   recognitionRef.current.start();
-                } catch (err) {}
+                } catch {}
               }
-            }, 300);
+            }, 350);
           }
         } else if (e.error === 'not-allowed') {
           setListeningState(false);
-          alert('Microphone permission denied. Please allow microphone access in your browser settings.');
+          setStatusMessage('Microphone access is blocked. You can allow it in your browser settings or type below.');
         }
       };
 
       recognition.onend = () => {
         if (isListeningRef.current) {
-          clearTimeout(restartTimeoutRef.current);
+          if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
           restartTimeoutRef.current = setTimeout(() => {
             if (isListeningRef.current && recognitionRef.current) {
               try {
                 recognitionRef.current.start();
-              } catch (err) {}
+              } catch {}
             }
           }, 250);
         }
@@ -399,61 +427,71 @@ export function useVoiceJarvis(): VoiceJarvisState {
 
       recognitionRef.current = recognition;
     } catch (err) {
-      console.warn('[VoiceJarvis] Failed to initialize SpeechRecognition:', err);
+      console.warn('[VoiceJarvis] Init error:', err);
     }
 
     return () => {
-      clearTimeout(restartTimeoutRef.current);
-      clearTimeout(queryDebounceRef.current);
+      if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
+      if (queryDebounceRef.current) clearTimeout(queryDebounceRef.current);
       if (recognitionRef.current) {
         try {
           recognitionRef.current.stop();
-        } catch (e) {}
+        } catch {}
       }
     };
   }, [handleUserQuery]);
 
   const toggleListening = useCallback(() => {
     if (!recognitionRef.current) {
-      alert('Speech Recognition is not supported by your browser. Please use Google Chrome, Edge, or Brave.');
+      setStatusMessage('Voice input works best in Chrome, Edge, or Brave. You can still type below.');
+      setIsOverlayOpen(true);
       return;
     }
 
     if (isListeningRef.current) {
       setListeningState(false);
-      clearTimeout(restartTimeoutRef.current);
+      if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
       try {
         recognitionRef.current.stop();
-      } catch (e) {}
+      } catch {}
+      setStatusMessage(null);
     } else {
+      setStatusMessage(null);
       setListeningState(true);
+      setIsOverlayOpen(true);
       try {
         recognitionRef.current.start();
         playJarvisActivate();
-        setIsOverlayOpen(true);
-        setJarvisResponse('J.A.R.V.I.S. Voice Engine active. Ask me "How\'s the weather?", "What\'s the time?", "What\'s today\'s date?", or any query, Sir.');
-      } catch (e) {
-        console.warn('[VoiceJarvis] Start attempt:', e);
-      }
+      } catch {}
     }
   }, []);
 
   const closeOverlay = useCallback(() => {
     setIsOverlayOpen(false);
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+    setListeningState(false);
+    if (restartTimeoutRef.current) clearTimeout(restartTimeoutRef.current);
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
     }
-  }, []);
+    stopSpeaking();
+  }, [stopSpeaking]);
 
   return {
     isSupported,
     isListening,
     isSpeaking,
+    isThinking,
     isOverlayOpen,
     transcript,
     jarvisResponse,
+    statusMessage,
+    source,
+    openOverlay,
     toggleListening,
     triggerVoiceBriefing,
+    stopSpeaking,
     closeOverlay,
     speakText,
     handleUserQuery,

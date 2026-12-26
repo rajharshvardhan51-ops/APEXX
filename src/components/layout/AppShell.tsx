@@ -27,7 +27,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         <Header onOpenDrawer={() => setIsDrawerOpen(true)} />
 
         {/* Scrollable Main Canvas - includes safe bottom padding on mobile for MobileBottomNav */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-cyber-grid bg-scanline p-3 sm:p-6 pb-28 sm:pb-24 md:pb-6 relative w-full">
+        <main className="flex-1 overflow-y-auto overflow-x-hidden bg-[#0B0C0F] p-3 sm:p-6 pb-28 sm:pb-24 md:pb-8 relative w-full">
           {children}
         </main>
       </div>

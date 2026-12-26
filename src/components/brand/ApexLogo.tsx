@@ -55,13 +55,13 @@ export const ApexLogo: React.FC<ApexLogoProps> = ({
   const currentSize = sizeConfig[size] || sizeConfig.md;
 
   const glowStyle = glow
-    ? 'drop-shadow-[0_0_15px_rgba(255,255,255,0.4)]'
+    ? 'drop-shadow-[0_2px_10px_rgba(255,255,255,0.16)]'
     : '';
 
   return (
     <div
       onClick={onClick}
-      className={`inline-flex items-center ${currentSize.gap} select-none font-mono ${
+      className={`inline-flex items-center ${currentSize.gap} select-none font-sans ${
         onClick ? 'cursor-pointer hover:opacity-90 transition-opacity' : ''
       } ${className}`}
     >
